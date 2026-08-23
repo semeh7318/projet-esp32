@@ -1,0 +1,7 @@
+const express=require('express');const Device=require('../models/Device');const{auth,admin}=require('../middleware/auth');const settings=require('../services/settings');const router=express.Router();
+const deviceAuth=(req,res,next)=>settings.get().esp32ApiKey&&req.get('x-device-key')===settings.get().esp32ApiKey?next():res.status(401).json({message:'Invalid device key'});
+router.post('/heartbeat',deviceAuth,async(req,res,next)=>{try{const device=await Device.findOneAndUpdate({deviceId:req.body.deviceId},{location:req.body.location,lastHeartbeat:new Date(),online:true},{upsert:true,new:true});req.app.get('io').emit('device:status',device);res.json({ok:true});}catch(e){next(e);}});
+router.get('/',auth,async(_req,res,next)=>{try{res.json(await Device.find().sort({deviceId:1}));}catch(e){next(e);}});
+router.patch('/:id',auth,admin,async(req,res,next)=>{try{const{location}=req.body;if(!location)return res.status(400).json({message:'Location is required'});const device=await Device.findByIdAndUpdate(req.params.id,{location},{new:true});if(!device)return res.status(404).json({message:'Device not found'});req.app.get('io').emit('device:status',device);res.json(device);}catch(e){next(e);}});
+router.delete('/:id',auth,admin,async(req,res,next)=>{try{const device=await Device.findByIdAndDelete(req.params.id);if(!device)return res.status(404).json({message:'Device not found'});req.app.get('io').emit('device:removed',{_id:device._id,deviceId:device.deviceId});res.json({message:'Device removed'});}catch(e){next(e);}});
+module.exports=router;
